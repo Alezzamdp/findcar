@@ -34,7 +34,7 @@ const env = {
   DEMO_CLAVE: claveDemo,
 };
 delete env.SUPABASE_DB_URL;
-console.log(`FINDCAR (demostración SaaS) en http://127.0.0.1:${puerto} (datos en memoria). Usuarios: ver docs/product-audit/DEMO.md`);
+console.log(`FINDCAR (demostración SaaS) en http://127.0.0.1:${puerto} (datos en memoria).  Usuarios: dueno@demo.test, vendedor@demo.test (y sur@demo.test, de otra agencia)`);
 console.log(`Contraseña de TODAS las cuentas de la demo (solo vale en esta ejecución): ${claveDemo}`);
 const hijo = spawn(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["exec", "next", modo, "-p", puerto, "-H", "127.0.0.1"], { env, stdio: "inherit", shell: process.platform === "win32" });
 hijo.on("exit", (c) => process.exit(c ?? 0));

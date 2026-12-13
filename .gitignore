@@ -89,3 +89,11 @@ scripts/audios/
 # pruebas
 /.pruebas-tmp/
 /sitio/
+
+# solo se sube el CRM: sin fotos, capturas ni documentación
+/public/demo-fotos/
+/capturas/
+/docs/
+/sitio-datos/
+/CREDITOS-FOTOS.md
+/AUDITORIA_FINDCAR.md
