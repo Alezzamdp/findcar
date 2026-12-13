@@ -157,6 +157,7 @@ function decidirServidor(p: PeticionAcceso, dominio: string, sesionValida?: (coo
 export const RUTAS_PUBLICAS_SAAS: readonly string[] = [
   "GET /",
   "GET /entrar",
+  "GET /demo",
   "GET /invitacion",
   "GET /recuperar",
   "GET /restablecer",

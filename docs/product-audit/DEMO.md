@@ -37,3 +37,4 @@ cierre de sesión real y cabeceras.
 - El panel muestra al inicio el asistente de puesta en marcha (se puede saltar con «Lo dejo para luego»).
 - WhatsApp, IA, informes, Mercado Libre y Meta no están conectados: todo es de ejemplo o simulado.
 - El módulo de publicaciones solo tiene API (`/api/publicaciones`); no hay pantalla.
+- `DEMO_ABIERTA=1 node scripts/demo-saas.mjs` habilita `/demo`: entra directo como propietario de la agencia ficticia, sin contraseña (solo para demos públicas con datos ficticios; en cualquier otro caso responde 404).
