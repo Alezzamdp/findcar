@@ -75,6 +75,8 @@ CLAUDE.local.md
 # los negocios propios no se publican; el ejemplo, sí
 negocios/*.json
 !negocios/ejemplo-peluqueria.json
+# configuración de sector de la demo: no tiene datos de nadie
+!negocios/agencia-autos.json
 # fuera del repositorio público: la skill de programación, su candado y las notas de voz de prueba
 # (licencia desconocida; probar-claude.mjs se salta ese caso si no están)
 .agents/

@@ -80,7 +80,7 @@ export function TuAgencia({ bd, ahora }: { bd: Bd; ahora: Date }) {
           />
           <Cifra titulo="Valor a precio de lista" valor={e.capitalVenta > 0 ? enPesos(e.capitalVenta) : "—"} ayuda={e.margenPotencial !== null && e.margenPotencial > 0 ? `Margen potencial ${enPesos(e.margenPotencial)}` : undefined} />
           <Cifra titulo="Autos en stock" valor={`${e.disponibles + e.reservados}`} ayuda={`${e.disponibles} disponibles · ${e.reservados} reservados`} />
-          <Cifra titulo="Tiempo promedio en stock" valor={`${e.edadPromedio} días`} ayuda={e.vendidos30.autos > 0 ? `Vendiste ${e.vendidos30.autos} en 30 días (${enPesos(e.vendidos30.monto)})` : "Sin ventas en los últimos 30 días"} />
+          <Cifra titulo="Tiempo promedio en stock" valor={`${e.edadPromedio} días`} ayuda={e.vendidos30.autos > 0 ? `Vendiste ${e.vendidos30.autos} en 30 días${e.vendidos30.monto === null ? "" : e.vendidos30.sinPrecioReal > 0 ? ` (${enPesos(e.vendidos30.monto)} cobrados; a ${e.vendidos30.sinPrecioReal} les falta el precio real)` : ` (${enPesos(e.vendidos30.monto)} cobrados)`}` : "Sin ventas en los últimos 30 días"} />
         </dl>
 
         {e.enDolares.autos > 0 && <p className="text-[12px] leading-4 text-secundario">Además hay {e.enDolares.autos} auto(s) en dólares (USD {new Intl.NumberFormat("es-AR").format(e.enDolares.venta)} a lista): no se suman a los pesos.</p>}

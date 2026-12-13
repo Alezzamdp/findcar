@@ -17,6 +17,9 @@ Estado: ✅ implementado y probado · 🟡 parcial · 🧪 simulado/demo · ⬜ 
 | Uso de IA | `lib/uso-ia.ts`, `app/cuenta/uso-ia` | Consumo y límites por agencia | ✅ |
 | Auditoría | tabla `auditoria` | Registro de acciones críticas | 🟡 (se escribe; sin pantalla para consultarlo) |
 | Publicaciones y campañas | `lib/publicaciones*.ts`, `lib/conectores-publicidad.ts`, `app/api/publicaciones` | Textos desde la ficha, límites de gasto, publicar/campaña/pausar/cerrar, historial | 🧪 **solo simulado**; sin pantalla todavía |
+| Rentabilidad (auto, cartera, vendedor) | `lib/rentabilidad*.ts`, `cliente/rentabilidad.tsx`, `app/api/rentabilidad` | Ganancia posible vs. realizada, origen y reparto; solo con permiso de costos | ✅ (reglas de inversor por confirmar) |
+| Documentación por auto | `lib/documentacion*.ts`, `cliente/documentacion.tsx`, `app/api/documentacion` | Estado, proveedor, responsable, costo como gasto | 🟡 registro manual, sin adjuntos |
+| Responsable y seguimiento | `lib/responsables-bd.ts`, `lib/seguimiento.ts` | «Lo lleva», filtro, oportunidades que se enfrían | ✅ |
 | Videos del vehículo | — | — | ⬜ |
 | Estadísticas comerciales | — | — | ⬜ |
 

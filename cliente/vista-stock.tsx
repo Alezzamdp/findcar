@@ -17,6 +17,8 @@ import {
 import { condicionesPorAnio, enPesos, mensajeFinanciacion, montoMaximo, planFinanciacion, plazosOfrecidos, resumenCondiciones, simular, telefonoWhatsapp } from "@/lib/financiacion";
 import type { MultaItem, ResultadoDominio, ResultadoMultas } from "@/lib/informes";
 import { confirmar } from "./confirmaciones";
+import { avisoDocumentacion, BloqueDocumentacion, useDocumentacionAgencia } from "./documentacion";
+import { BloqueRentabilidad, ResumenRentabilidad, useRentabilidad } from "./rentabilidad";
 
 // Stock de vehículos y la ficha histórica de cada uno: cada auto tiene un ID propio (V-XXXXXXXX) y su
 // historia —titulares, choques, services, multas, peritajes, ventas— queda registrada en el tiempo.
@@ -385,6 +387,8 @@ export function VistaStock() {
   const [busqueda, setBusqueda] = useState("");
   const [abierto, setAbierto] = useState<string | null>(null);
   const [alta, setAlta] = useState(false);
+  const { panel: rentab, recargar: recargarRentab } = useRentabilidad(datos);
+  const docsAgencia = useDocumentacionAgencia(datos);
 
   const cargar = useCallback(async () => {
     try {
@@ -427,6 +431,7 @@ export function VistaStock() {
         gastosVisibles={datos.gastosVisibles !== false}
         volver={() => setAbierto(null)}
         accion={accion}
+        rentabilidad={<BloqueRentabilidad vehiculoId={elegido.id} panel={rentab} alGuardar={async () => { await recargarRentab(); await cargar(); }} />}
       />
     );
   }
@@ -442,6 +447,7 @@ export function VistaStock() {
 
   return (
     <section className="flex flex-col gap-4" aria-label="Stock">
+      <ResumenRentabilidad panel={rentab} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-secundario" strokeWidth={1.75} />
@@ -526,6 +532,9 @@ export function VistaStock() {
                   {v.estado === "disponible" && dias >= 45 && (
                     <span className={`text-[12px] leading-4 tabular-nums ${dias >= 60 ? "text-error-texto" : "text-atencion-texto"}`}>{dias} días en stock</span>
                   )}
+                  {v.estado !== "vendido" && avisoDocumentacion(docsAgencia, v.id) && (
+                    <span className="text-[12px] leading-4 text-atencion-texto">{avisoDocumentacion(docsAgencia, v.id)}</span>
+                  )}
                   <Pastilla estado={v.estado} />
                 </button>
               </li>
@@ -606,6 +615,7 @@ function Ficha({
   gastosVisibles,
   volver,
   accion,
+  rentabilidad,
 }: {
   vehiculo: Vehiculo;
   eventos: EventoVehiculo[];
@@ -613,6 +623,7 @@ function Ficha({
   gastosVisibles: boolean;
   volver: () => void;
   accion: (cuerpo: Record<string, unknown>, ok?: string) => Promise<boolean>;
+  rentabilidad: ReactNode;
 }) {
   const [tipo, setTipo] = useState<TipoEvento | "todos">("todos");
   const [nuevo, setNuevo] = useState(false);
@@ -791,6 +802,9 @@ function Ficha({
           Guardar datos
         </button>
       </div>
+
+      {rentabilidad}
+      <BloqueDocumentacion vehiculoId={v.id} puedeVerGastos={gastosVisibles} />
 
       <Financiacion key={`${v.id}-${v.anio}-${v.precio}-${v.moneda}`} v={v} />
 

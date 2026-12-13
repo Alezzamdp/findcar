@@ -1428,21 +1428,23 @@ export async function leerVehiculos(): Promise<{
       q.filas<FilaVehiculo>(`SELECT ${COLUMNAS_VEHICULO} FROM vehiculos WHERE agencia_id = $1 ORDER BY ingreso DESC`, [ag]),
       q.filas<FilaEventoVehiculo>(`SELECT ${COLUMNAS_EVENTO} FROM vehiculo_eventos WHERE agencia_id = $1 ORDER BY fecha DESC, ts DESC`, [ag]),
       q.filas<{ id: string; vehiculo_id: string }>("SELECT id, vehiculo_id FROM vehiculo_fotos WHERE agencia_id = $1 ORDER BY ts", [ag]),
-      costosVisibles ? q.filas<{ vehiculo_id: string; costo: number | null }>("SELECT vehiculo_id, costo FROM vehiculo_costos WHERE agencia_id = $1", [ag]) : Promise.resolve([]),
+      costosVisibles ? q.filas<{ vehiculo_id: string; costo: number | null; precio_venta_real: number | null }>("SELECT vehiculo_id, costo, precio_venta_real FROM vehiculo_costos WHERE agencia_id = $1", [ag]) : Promise.resolve([]),
       gastosVisibles
         ? q.filas<{ vehiculo_id: string; evento_id: string | null; monto: number }>("SELECT vehiculo_id, evento_id, monto FROM vehiculo_gastos WHERE agencia_id = $1", [ag])
         : Promise.resolve([]),
     ]);
     const costoDe = new Map(costos.map((c) => [c.vehiculo_id, c.costo]));
+    const realDe = new Map(costos.map((c) => [c.vehiculo_id, c.precio_venta_real]));
     const gastoDe = new Map<string, number>();
     const montoDeEvento = new Map<string, number>();
     for (const g of gastos) {
       gastoDe.set(g.vehiculo_id, (gastoDe.get(g.vehiculo_id) ?? 0) + Number(g.monto));
       if (g.evento_id) montoDeEvento.set(g.evento_id, Number(g.monto));
     }
-    const vehiculos = v.map((x) =>
-      aVehiculo(x, costosVisibles ? (costoDe.get(x.id) ?? null) : null, gastosVisibles ? (gastoDe.get(x.id) ?? 0) : null),
-    );
+    const vehiculos = v.map((x) => ({
+      ...aVehiculo(x, costosVisibles ? (costoDe.get(x.id) ?? null) : null, gastosVisibles ? (gastoDe.get(x.id) ?? 0) : null),
+      precioVentaReal: costosVisibles ? (realDe.get(x.id) ?? null) : null,
+    }));
     const porId = new Map(vehiculos.map((x) => [x.id, x]));
     for (const foto of f) porId.get(foto.vehiculo_id)?.fotos.push(foto.id);
     return { vehiculos, eventos: e.map((x) => aEventoVehiculo(x, gastosVisibles ? (montoDeEvento.get(x.id) ?? null) : null)), costosVisibles, gastosVisibles };
@@ -1499,6 +1501,18 @@ const COLUMNAS_EDITABLES = {
   ingreso: "ingreso",
 } as const;
 
+const PROPIEDADES: string[] = ["propio", "consignacion", "inversor", "permuta"];
+/** Campos de CambiosVehiculo que viven en vehiculo_costos (privados) y su columna. */
+const CAMPOS_COSTO: [keyof CambiosVehiculo, string][] = [
+  ["costo", "costo"],
+  ["precioVentaReal", "precio_venta_real"],
+  ["propiedad", "propiedad"],
+  ["participacionInversorPct", "participacion_inversor_pct"],
+  ["comisionConsignacionPct", "comision_consignacion_pct"],
+  ["comisionVendedor", "comision_vendedor"],
+  ["vendedorId", "vendedor_id"],
+];
+
 export interface CambiosVehiculo {
   precio?: number | null;
   moneda?: Vehiculo["moneda"];
@@ -1512,13 +1526,20 @@ export interface CambiosVehiculo {
   costo?: number | null;
   /** Lo que realmente se cobró al venderlo. También exige «editar_costos». */
   precioVentaReal?: number | null;
+  /** Origen económico del auto y datos para repartir la ganancia (migración 0014). También exigen «editar_costos». */
+  propiedad?: "propio" | "consignacion" | "inversor" | "permuta";
+  participacionInversorPct?: number | null;
+  comisionConsignacionPct?: number | null;
+  comisionVendedor?: number | null;
+  /** Quién vendió el auto (integrante de la agencia). Migración 0015. */
+  vendedorId?: string | null;
 }
 
 /** Devuelve false si el vehículo no existe (en esta agencia) o no había nada que cambiar. */
 export async function editarVehiculo(id: string, c: CambiosVehiculo): Promise<boolean> {
   const { ok, ag } = await enAgencia(async ({ q, ag, ambito }) => {
     const toca = (campo: keyof CambiosVehiculo) => Object.hasOwn(c, campo) && c[campo] !== undefined;
-    if ((toca("costo") || toca("precioVentaReal")) && !puede(ambito, "editar_costos")) throw new ErrorPermiso("editar_costos");
+    if (CAMPOS_COSTO.some(([campo]) => toca(campo)) && !puede(ambito, "editar_costos")) throw new ErrorPermiso("editar_costos");
     const sets: string[] = [];
     const valores: unknown[] = [ag, id];
     for (const [campo, columna] of Object.entries(COLUMNAS_EDITABLES)) {
@@ -1527,21 +1548,32 @@ export async function editarVehiculo(id: string, c: CambiosVehiculo): Promise<bo
       valores.push(valor);
       sets.push(`${columna} = $${valores.length}`);
     }
-    const hayCostos = toca("costo") || toca("precioVentaReal");
+    const hayCostos = CAMPOS_COSTO.some(([campo]) => toca(campo));
+    if (toca("propiedad") && !PROPIEDADES.includes(c.propiedad as string)) throw new Error("Origen no válido");
+    for (const pc of ["participacionInversorPct", "comisionConsignacionPct"] as const) {
+      const v = c[pc];
+      if (toca(pc) && v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 100)) throw new Error("El porcentaje va de 0 a 100");
+    }
+    if (toca("vendedorId") && c.vendedorId !== null) {
+      // El vendedor tiene que ser del equipo ACTIVO de esta agencia (la clave foránea sola dejaría pasar a un usuario de otra).
+      const [miembro] = await q.filas("SELECT 1 FROM private.equipo_basico() WHERE usuario_id = $1", [c.vendedorId]);
+      if (!miembro) throw new Error("Esa persona no es del equipo de la agencia");
+    }
     if (sets.length === 0 && !hayCostos) return { ok: false, ag };
     const [existe] = await q.filas("SELECT 1 FROM vehiculos WHERE agencia_id = $1 AND id = $2", [ag, id]);
     if (!existe) return { ok: false, ag };
     if (sets.length) await q.ejecutar(`UPDATE vehiculos SET ${sets.join(", ")} WHERE agencia_id = $1 AND id = $2`, valores);
     if (hayCostos) {
       // Solo se tocan los campos que vienen: un costo no se borra por mandar solo el precio de venta.
+      const tocados = CAMPOS_COSTO.filter(([campo]) => toca(campo));
+      const cols = tocados.map(([, col]) => col);
+      const vals = tocados.map(([campo]) => (c as Record<string, unknown>)[campo] ?? null);
+      const marcas = vals.map((_, k) => `$${k + 5}`);
       await q.ejecutar(
-        `INSERT INTO vehiculo_costos (agencia_id, vehiculo_id, costo, precio_venta_real, actualizado_por, actualizado_en)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (agencia_id, vehiculo_id) DO UPDATE SET
-           costo = CASE WHEN $7 THEN EXCLUDED.costo ELSE vehiculo_costos.costo END,
-           precio_venta_real = CASE WHEN $8 THEN EXCLUDED.precio_venta_real ELSE vehiculo_costos.precio_venta_real END,
-           actualizado_por = EXCLUDED.actualizado_por, actualizado_en = EXCLUDED.actualizado_en`,
-        [ag, id, toca("costo") ? (c.costo ?? null) : null, toca("precioVentaReal") ? (c.precioVentaReal ?? null) : null, ambito.usuarioId, Date.now(), toca("costo"), toca("precioVentaReal")],
+        `INSERT INTO vehiculo_costos (agencia_id, vehiculo_id, actualizado_por, actualizado_en${cols.map((x) => ", " + x).join("")})
+         VALUES ($1, $2, $3, $4${marcas.map((x) => ", " + x).join("")})
+         ON CONFLICT (agencia_id, vehiculo_id) DO UPDATE SET actualizado_por = EXCLUDED.actualizado_por, actualizado_en = EXCLUDED.actualizado_en${cols.map((x) => `, ${x} = EXCLUDED.${x}`).join("")}`,
+        [ag, id, ambito.usuarioId, Date.now(), ...vals],
       );
     }
     return { ok: true, ag };

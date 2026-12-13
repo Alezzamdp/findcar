@@ -1,10 +1,13 @@
 "use client";
 
 import { ExternalLink, MessageCircle, Zap } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { EstadoLlegada } from "@/lib/api-tipos";
 import { explicar } from "@/lib/errores";
 import { citasHoyYManana, duracion, pendientes, resumenMes, ultimaLlegada, type FilaTeToca } from "@/lib/inicio";
+import { seguimientoDeOportunidades, type FilaSeguimiento } from "@/lib/seguimiento";
+import type { Vehiculo } from "@/lib/vehiculos";
+import { useResponsables } from "./responsable";
 import { visitaSinCerrar } from "@/lib/hilo";
 import type { Bd } from "@/lib/tipos";
 import { formas } from "@/lib/vocabulario";
@@ -245,6 +248,41 @@ function Citas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   );
 }
 
+// ─── (3b) Seguimiento: oportunidades que se enfrían ──────────────────────────────────────────────────
+
+function Seguimiento({ bd, ahora, yaEnTeToca }: { bd: Bd; ahora: Date; yaEnTeToca: Set<string> }) {
+  const { zona } = useNegocio();
+  const [vehiculos, setVehiculos] = useState<Pick<Vehiculo, "modelo" | "marca" | "estado">[]>([]);
+  const { datos: resp } = useResponsables();
+  const quien = (leadId: string) => resp?.equipo.find((e) => e.usuarioId === resp.responsables[leadId])?.nombre;
+  useEffect(() => {
+    let vivo = true;
+    fetch("/api/vehiculos", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { vehiculos?: Vehiculo[] } | null) => vivo && d?.vehiculos && setVehiculos(d.vehiculos))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  const filas: FilaSeguimiento[] = seguimientoDeOportunidades(bd, vehiculos, ahora, zona).filter((f) => !yaEnTeToca.has(f.leadId)).slice(0, 8);
+  if (filas.length === 0) return null;
+  return (
+    <Bloque titulo="Oportunidades que se enfrían" id="hoy-seguimiento">
+      <ul className="flex flex-col">
+        {filas.map((f) => (
+          <li key={`${f.leadId}-${f.motivo}`}>
+            <button type="button" onClick={() => abrirCliente(f.leadId)} className={FILA}>
+              <span className={`min-w-0 shrink-0 truncate text-[14px] leading-5 font-medium ${NOMBRE_ESTRECHO}`}>{f.nombre}</span>
+              <span className="min-w-0 flex-1 truncate text-[14px] leading-5 text-secundario max-lg:whitespace-normal">{f.texto}{quien(f.leadId) ? ` · Lo lleva ${quien(f.leadId)}` : " · Sin responsable"}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Bloque>
+  );
+}
+
 // ─── (4) Pendientes ─────────────────────────────────────────────────────────────────────────────────
 
 function Pendientes({ bd, ahora, refrescar }: { bd: Bd; ahora: Date; refrescar: () => Promise<void> }) {
@@ -413,6 +451,7 @@ export function VistaHoy(props: {
           <TeTocaATi bd={bd} ahora={ahora} filas={filas} />
           <Citas bd={bd} ahora={ahora} />
           <Pendientes bd={bd} ahora={ahora} refrescar={refrescar} />
+          <Seguimiento bd={bd} ahora={ahora} yaEnTeToca={new Set(filas.map((f) => f.leadId))} />
           <TuAgencia bd={bd} ahora={ahora} />
           <LineaMes bd={bd} ahora={ahora} />
         </>

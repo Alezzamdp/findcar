@@ -37,10 +37,18 @@ describe("estadísticas del dueño", () => {
     expect(e.viejos.map((v) => v.dias)).toEqual([120, 75, 50]);
   });
 
-  it("vendidos en los últimos 30 días, con su monto", () => {
+  it("vendidos en los últimos 30 días: el monto es lo REALMENTE cobrado, no el precio de lista", () => {
     const venta = (vehiculoId: string, fecha: string): EventoVehiculo => ({ id: fecha + vehiculoId, vehiculoId, tipo: "venta", fecha, km: null, titulo: "Vendido", detalle: null, gravedad: null, monto: null, ts: 0 });
-    const e = calcularEstadisticas([auto("1", { estado: "vendido" }), auto("2", { estado: "vendido", precio: 5_000_000 })], [venta("1", "2026-12-01"), venta("2", "2026-09-01")], [], AHORA);
-    expect(e.vendidos30).toEqual({ autos: 1, monto: 10_000_000 });
+    const autos = [auto("1", { estado: "vendido", precioVentaReal: 9_400_000 }), auto("2", { estado: "vendido", precio: 5_000_000, precioVentaReal: 4_000_000 }), auto("3", { estado: "vendido" })];
+    const e = calcularEstadisticas(autos, [venta("1", "2026-12-01"), venta("2", "2026-09-01"), venta("3", "2026-12-02")], [], AHORA);
+    // El 1 se vendió en 9,4 M aunque el precio de lista es 10 M; el 2 es de hace meses; el 3 no tiene precio real: no suma y se avisa.
+    expect(e.vendidos30).toEqual({ autos: 2, monto: 9_400_000, sinPrecioReal: 1 });
+  });
+
+  it("sin permiso de costos no se muestra ningún monto vendido", () => {
+    const venta: EventoVehiculo = { id: "v", vehiculoId: "1", tipo: "venta", fecha: "2026-12-01", km: null, titulo: "Vendido", detalle: null, gravedad: null, monto: null, ts: 0 };
+    const e = calcularEstadisticas([auto("1", { estado: "vendido", precioVentaReal: 9_400_000 })], [venta], [], AHORA, false);
+    expect(e.vendidos30).toEqual({ autos: 1, monto: null, sinPrecioReal: 0 });
   });
 
   it("consultas por modelo, sin contar publicidad, y lo que falta cargar", () => {

@@ -4,11 +4,12 @@
 
 import fixtures from "./fixtures.json";
 import { proveedorActual } from "@/lib/informes";
+import { fechasPorCambio } from "@/lib/documentacion";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Obj = Record<string, any>;
 const F = fixtures as Obj;
-const estado: Obj = structuredClone({ leads: F.leads, vehiculos: F.vehiculos });
+const estado: Obj = structuredClone({ leads: F.leads, vehiculos: F.vehiculos, docs: F.documentacion?.documentos ?? [], responsables: F.responsables?.responsables ?? {} });
 const desfase = Date.now() - (F.capturadoEn as number);
 const ahora = () => Date.now() - desfase;
 const rnd = () => Math.random().toString(36).slice(2, 10);
@@ -21,6 +22,19 @@ function cambiarEstadoLead(l: Obj, e: string) { l.estado = e; l.cambioEstadoEn =
 function post(ruta: string, c: Obj): Response {
   const l = lead(c.leadId);
   switch (ruta) {
+    case "/api/responsables":
+      if (c.usuarioId) estado.responsables[String(c.leadId)] = c.usuarioId; else delete estado.responsables[String(c.leadId)];
+      return json({ ok: true });
+    case "/api/documentacion": {
+      const previo = estado.docs.find((d: Obj) => d.vehiculoId === c.vehiculoId && d.tipo === c.tipo);
+      const d: Obj = previo ?? { vehiculoId: c.vehiculoId, tipo: c.tipo, estado: "pendiente", proveedor: null, resultado: null, observaciones: null, responsableId: null, solicitadoEn: null, resultadoEn: null, costo: null };
+      if (!previo) estado.docs.push(d);
+      const nuevo = c.estado ?? d.estado;
+      Object.assign(d, fechasPorCambio(d as never, nuevo, ahora()), { estado: nuevo });
+      for (const k of ["proveedor", "resultado", "observaciones", "responsableId"]) if (k in c) d[k] = c[k] === "" ? null : c[k];
+      if ("costo" in c) d.costo = c.costo === null || c.costo === "" ? null : Number(String(c.costo).replace(/[.\s]/g, ""));
+      return json({ ok: true });
+    }
     case "/api/etapa":
       if (!l) break;
       cambiarEstadoLead(l, c.a === "persona" ? "persona" : c.a === "spam" ? "spam" : "conversacion");
@@ -99,6 +113,9 @@ function get(ruta: string, url: URL): Response {
     case "/api/uso-ia": return json(F.usoIa);
     case "/api/equipo": return json(F.equipo);
     case "/api/agencia": return json(F.agencia);
+    case "/api/rentabilidad": return json(F.rentabilidad);
+    case "/api/responsables": return json({ ...F.responsables, responsables: estado.responsables });
+    case "/api/documentacion": { const v = url.searchParams.get("vehiculo"); return json({ ...F.documentacion, documentos: v ? estado.docs.filter((d: Obj) => d.vehiculoId === v) : estado.docs }); }
     default: return json({ ok: true });
   }
 }

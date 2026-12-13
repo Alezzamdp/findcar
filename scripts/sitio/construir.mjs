@@ -23,7 +23,7 @@ function md(src) {
   return out.join("\n");
 }
 const pantallas = JSON.parse(readFileSync("sitio-datos/pantallas.json", "utf8"));
-const docs = [["PRODUCT", "Producto"], ["ARCHITECTURE", "Arquitectura"], ["MODULES", "Módulos"], ["DATABASE", "Base de datos"], ["SECURITY", "Seguridad"], ["INTEGRATIONS", "Integraciones"], ["PRODUCT-FLOWS", "Flujos de producto"], ["ROADMAP", "Roadmap"], ["DEMO", "Demo"]];
+const docs = [["AUDITORIA", "Auditoría"], ["PRODUCT", "Producto"], ["ARCHITECTURE", "Arquitectura"], ["MODULES", "Módulos"], ["DATABASE", "Base de datos"], ["SECURITY", "Seguridad"], ["INTEGRATIONS", "Integraciones"], ["PRODUCT-FLOWS", "Flujos de producto"], ["ROADMAP", "Roadmap"], ["DEMO", "Demo"]];
 rmSync("sitio", { recursive: true, force: true }); mkdirSync("sitio/img", { recursive: true });
 for (const f of readdirSync("docs/product-audit/screenshots")) copyFileSync("docs/product-audit/screenshots/" + f, "sitio/img/" + f);
 const REPO = "https://github.com/Alezzamdp/findcar";
@@ -38,7 +38,7 @@ for (const p of pantallas) html += `<section id="${p.id}"><h3>${esc(p.titulo)}</
 html += `<h2>Documentación</h2>`;
 let plano = `FINDCAR · recorrido del CRM y documentación (demo con datos ficticios; en desarrollo)\nCódigo: ${REPO}\n\n=== PANTALLAS ===\n`;
 for (const p of pantallas) plano += `\n--- ${p.titulo} ---\n${p.descripcion}\n\n${p.texto}\n`;
-for (const [id, t] of docs) { const src = readFileSync(`docs/product-audit/${id}.md`, "utf8"); html += `<section id="doc-${id}">${md(src)}</section>`; plano += `\n\n=== ${t.toUpperCase()} ===\n${src}`; }
+for (const [id, t] of docs) { const src = readFileSync(id === "AUDITORIA" ? "AUDITORIA_FINDCAR.md" : `docs/product-audit/${id}.md`, "utf8"); html += `<section id="doc-${id}">${md(src)}</section>`; plano += `\n\n=== ${t.toUpperCase()} ===\n${src}`; }
 html += `</body></html>`;
 writeFileSync("sitio/index.html", html); writeFileSync("sitio/texto.txt", plano); writeFileSync("sitio/.nojekyll", "");
 console.log("sitio/ listo:", html.length, "bytes html,", plano.length, "bytes texto");

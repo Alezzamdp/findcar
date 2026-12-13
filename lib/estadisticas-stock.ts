@@ -39,7 +39,8 @@ export interface Estadisticas {
   /** Plata parada en autos de más de 60 días, en pesos a precio de lista. */
   ventaParada60: number;
   viejos: AutoViejo[];
-  vendidos30: { autos: number; monto: number };
+  /** `monto` = lo realmente cobrado (precio de venta real). Null sin permiso de costos. `sinPrecioReal`: ventas que no suman porque falta ese dato. */
+  vendidos30: { autos: number; monto: number | null; sinPrecioReal: number };
   /** Los más consultados (clientes que mencionan ese auto), de mayor a menor. */
   masConsultados: { nombre: string; consultas: number }[];
   faltantes: { sinFoto: number; sinPrecio: number; sinPatente: number };
@@ -80,10 +81,9 @@ export function calcularEstadisticas(
   const desde = ahora - 30 * 86_400_000;
   const ventas = eventos.filter((e) => e.tipo === "venta" && Date.parse(`${e.fecha}T12:00:00`) >= desde);
   const vendidos = new Map(vehiculos.map((v) => [v.id, v]));
-  const montoVendido = ventas.reduce((t, e) => {
-    const v = vendidos.get(e.vehiculoId);
-    return t + (v && v.moneda === "ARS" ? (v.precio ?? 0) : 0);
-  }, 0);
+  // Solo cuenta lo realmente cobrado: el precio de lista actual no es lo que se vendió. Sin permiso de costos no se muestra el monto.
+  const montoVendido = costosVisibles ? ventas.reduce((t, e) => t + (vendidos.get(e.vehiculoId)?.moneda === "ARS" ? (vendidos.get(e.vehiculoId)?.precioVentaReal ?? 0) : 0), 0) : null;
+  const sinPrecioReal = costosVisibles ? ventas.filter((e) => vendidos.get(e.vehiculoId)?.precioVentaReal == null).length : 0;
 
   const consultas = (v: Vehiculo) => consultasDe(v, leads);
   const disponibles = enStock.filter((v) => v.estado === "disponible");
@@ -106,7 +106,7 @@ export function calcularEstadisticas(
       .filter((v) => dias(v) >= 45)
       .slice(0, 3)
       .map((v) => ({ id: v.id, nombre: nombreVehiculo(v), dias: dias(v), precio: v.precio, moneda: v.moneda, consultas: consultas(v) })),
-    vendidos30: { autos: ventas.length, monto: montoVendido },
+    vendidos30: { autos: ventas.length, monto: montoVendido, sinPrecioReal },
     masConsultados: disponibles
       .map((v) => ({ nombre: nombreVehiculo(v), consultas: consultas(v) }))
       .filter((x) => x.consultas > 0)

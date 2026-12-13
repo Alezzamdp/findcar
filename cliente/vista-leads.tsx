@@ -16,6 +16,7 @@ import { abrirAltaCliente } from "./alta-cliente";
 import { abrirCierre } from "./cierre";
 import { desfaseServidor } from "./datos";
 import { ListaAparte } from "./lista-aparte";
+import { useResponsables } from "./responsable";
 import { Cronometro, descartarLlegada, fraseDeLlegada, useLlegadas } from "./llegada";
 import { irA } from "./navegacion";
 import { useNegocio, type ValorNegocio } from "./negocio";
@@ -452,9 +453,11 @@ export function VistaLeads(
   const { cfg, frases } = negocio;
   const { porLead, provisionales } = useLlegadas(bd);
   const [aparte, setAparte] = useState<"publicidad" | "cerrados" | null>(null);
+  const { datos: resp } = useResponsables();
+  const [quien, setQuien] = useState("");
 
   const todos = Object.values(bd.leads);
-  const enTablero = todos.filter((l) => l.estado !== "spam" && !l.cierre);
+  const enTablero = todos.filter((l) => l.estado !== "spam" && !l.cierre && (quien === "" || (quien === "_nadie" ? !resp?.responsables[l.id] : resp?.responsables[l.id] === quien)));
   const publicidad = todos.filter((l) => l.estado === "spam").length;
   const cerrados = todos.filter((l) => !!l.cierre && l.estado !== "spam").length;
   const resaltados = useResaltados(enTablero);
@@ -498,6 +501,17 @@ export function VistaLeads(
 
   const acciones = (
     <>
+      {resp && resp.equipo.length > 1 && (
+        <select aria-label="Filtrar por responsable" value={quien} onChange={(e) => setQuien(e.target.value)} className="h-9 rounded-[8px] border border-linea bg-white px-2 text-[13px] max-lg:min-h-11">
+          <option value="">Todos los clientes</option>
+          <option value="_nadie">Sin responsable</option>
+          {resp.equipo.map((u) => (
+            <option key={u.usuarioId} value={u.usuarioId}>
+              Los de {u.nombre}
+            </option>
+          ))}
+        </select>
+      )}
       <p className="flex items-center gap-1.5 text-[13px] leading-[18px] text-secundario max-lg:flex-wrap">
         <button type="button" onClick={() => setAparte("publicidad")} aria-pressed={aparte === "publicidad"} className={enlace}>
           {frases.publicidad} ({publicidad})

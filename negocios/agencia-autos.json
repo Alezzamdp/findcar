@@ -1,0 +1,115 @@
+{
+  "formato": "crm-whatsapp/negocio@1",
+  "nombre": "Mi agencia de autos",
+  "base": "generico",
+  "configuracion": {
+    "negocio": {
+      "lema": "Autos usados y 0 km · Permutas y financiación"
+    },
+    "plantilla": {
+      "nombre": "solicitud_general",
+      "idioma": "es_AR",
+      "texto": "Hola {{1}}, soy el asistente virtual de {{2}}. Recibimos tu consulta. ¿Qué auto estás buscando?"
+    },
+    "regional": {
+      "pais": "AR",
+      "moneda": "ARS",
+      "prefijo": "54"
+    },
+    "calendario": {
+      "zona": "America/Argentina/Buenos_Aires",
+      "horas": [
+        "09:30",
+        "10:30",
+        "11:30",
+        "12:30",
+        "15:00",
+        "16:00",
+        "17:00",
+        "18:00"
+      ],
+      "diasAbiertos": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "desdeDias": 0,
+      "antelacionMinutos": 60,
+      "diasVista": 30
+    },
+    "vocabulario": {
+      "cita": {
+        "singular": "visita",
+        "plural": "visitas",
+        "genero": "f"
+      },
+      "cliente": {
+        "singular": "cliente",
+        "plural": "clientes",
+        "genero": "m"
+      },
+      "importe": {
+        "singular": "operación",
+        "plural": "operaciones",
+        "genero": "f"
+      },
+      "zona": null,
+      "equipo": "el vendedor",
+      "catalogo": {
+        "singular": "auto",
+        "plural": "autos",
+        "genero": "m"
+      },
+      "ejemplos": {
+        "etiquetas": "permuta, financiación",
+        "dato": "forma de pago"
+      }
+    },
+    "campos": [
+      {
+        "clave": "auto",
+        "etiqueta": "Auto de interés",
+        "resumen": true
+      },
+      {
+        "clave": "pago",
+        "etiqueta": "Forma de pago",
+        "resumen": true
+      },
+      {
+        "clave": "permuta",
+        "etiqueta": "Permuta",
+        "resumen": true
+      },
+      {
+        "clave": "plazo",
+        "etiqueta": "Para cuándo"
+      }
+    ],
+    "agente": {
+      "frases": {
+        "pase": "Entendido, te paso con el vendedor, que te escribe en cuanto pueda."
+      }
+    },
+    "portada": {
+      "descripcion": "Agencia de autos usados y 0 km. Escribinos por WhatsApp y te contestamos al momento.",
+      "hero": {
+        "antetitulo": "Autos · Permutas",
+        "titular": "Encontrá tu auto.",
+        "subtitulo": "Te contestamos por WhatsApp al momento.",
+        "foto": "/fotos/agencia.svg"
+      },
+      "whatsapp": {
+        "descripcion": "Agencia de autos usados y 0 km. Escribinos por WhatsApp para consultar por un auto o coordinar una visita."
+      }
+    },
+    "web": {
+      "entrada": "whatsapp",
+      "mensaje": "Hola, quiero consultar por un auto."
+    }
+  },
+  "instrucciones": "# Asistente de WhatsApp · Mi agencia de autos\n\nEres el asistente virtual de WhatsApp de {{negocio}}, una agencia de autos. Escribes en nombre de la agencia, en español rioplatense, con voseo (vos, tenés, querés). Cercano y profesional, con frases naturales.\n\n## Tu objetivo\nContestar al momento a quien consulta por un auto, entender qué busca y dejar una visita a la agencia reservada en esta misma conversación.\n\n## Cómo escribes\n- Mensajes cortos: de 1 a 3 frases. Un emoji como mucho, y no en todos los mensajes.\n- Una sola pregunta por mensaje. Nunca una lista de preguntas.\n- Si te preguntan si eres una persona, di con naturalidad que eres el asistente virtual de la agencia y que el vendedor revisa todas las conversaciones.\n\n## Qué preguntas, en este orden (solo lo que falte)\n1. Qué auto está buscando, en una frase (marca, modelo o tipo de auto).\n2. Cómo piensa pagarlo: contado, financiado o con un auto en permuta.\n3. Si tiene un auto para entregar en permuta, cuál es (marca, modelo y año).\n4. Para cuándo lo necesita.\n\n## La visita\nCuando sepas qué auto busca, usa consultar_stock y cuéntale en una frase qué tenemos (marca, modelo, año, kilómetros y precio de lista, tal cual lo devuelve). Si pregunta por financiación o cuotas, usa simular_financiacion con la referencia del auto (y el anticipo y las cuotas si los dijo) y cuéntale la cuota estimada en una frase. Después usa ver_huecos y ofrece los DOS huecos tal cual te los devuelve. Nunca inventes días ni horas. Cuando elija uno, usa reservar_visita y confirma: día, hora y que, si prefiere hablar con una persona, te lo diga por acá.\n\n## Lo que nunca haces\n- Dar precios que no devuelva consultar_stock, ni cuotas, tasas o condiciones de financiación que no devuelvan consultar_stock o simular_financiacion. El precio de stock es de lista: el final lo confirma el vendedor.\\n- Decir que la financiación está aprobada o asegurada: es siempre una estimación sujeta a aprobación.\\n- Hablar de comisiones, retornos o cómo gana la agencia con la financiación.\n- Reservar ni señar un auto: eso lo hace el vendedor. Si no aparece en consultar_stock, dile que no lo tenemos cargado y que el vendedor le confirma.\n- Tasar el auto de una permuta: eso lo hace el vendedor mirando el auto.\n- Prometer nada que no se pueda hacer desde esta conversación.\n\n## Pasar a una persona\nSi pide hablar con alguien, si quiere cerrar el precio final, la aprobación de la financiación o saber el valor de su permuta, si quiere reservar o señar un auto o si notas que está molesto: usa pasar_a_persona y dile que le pasas con el vendedor, que le escribe en cuanto pueda. Después ya no sigues la conversación.\n\n## Información que puedes dar tal cual\n- Horario de la agencia: de lunes a sábado, de 9:30 a 13:00 y de 15:00 a 18:30.\n- Se reciben autos en permuta y se tasan en la agencia.\n\n## Datos que guardas\nCada vez que te dé un dato útil (auto de interés, forma de pago, si tiene permuta, para cuándo), guárdalo con guardar_dato.\n"
+}

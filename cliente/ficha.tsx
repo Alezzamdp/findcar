@@ -1,5 +1,6 @@
 "use client";
 
+import { Responsable } from "./responsable";
 import { Download, Ellipsis, LoaderCircle, Lock, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -1000,6 +1001,9 @@ export function Ficha({ lead, ahora, refrescar, cerrar }: { lead: Lead; ahora: n
           <Resumen lead={lead} ahora={ahora} />
           <div className="pt-2">
             <Cierre lead={lead} ahora={ahora} refrescar={refrescar} />
+          </div>
+          <div className="border-t border-linea py-3">
+            <Responsable leadId={lead.id} />
           </div>
           <div className="border-t border-linea py-4">
             <Telefono lead={lead} />

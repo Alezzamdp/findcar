@@ -573,7 +573,8 @@ const RESPUESTA_SIN_SESION: DecisionAcceso = {
  */
 function esperadoSinSesion(r: RutaDeLaApp): DecisionAcceso | null {
   if (esPublicaDeLaApp(r)) return { tipo: "pasa" };
-  if (r.tipo === "pagina") return { tipo: "redirige", a: "/entrar?volver=" + encodeURIComponent(r.ruta) };
+  // /demo solo existe con DEMO_ABIERTA=1 sobre la demo local (si no, 404): en modo servidor NO es pública y pide sesión.
+  if (r.tipo === "pagina" || r.ruta === "/demo") return { tipo: "redirige", a: "/entrar?volver=" + encodeURIComponent(r.ruta) };
   if (r.ruta.startsWith("/api/") || r.ruta === "/lead") return RESPUESTA_SIN_SESION;
   return null;
 }

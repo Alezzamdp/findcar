@@ -57,6 +57,7 @@ async function configurarAgenciaDemo() {
   const r = await fetch(`${base}/api/configuracion/sector`, { method: "POST", headers: { ...cabeceras, cookie }, body: JSON.stringify({ destino: { nuevo }, ejemplos: "sustituir" }) });
   console.log(r.ok ? "Demo: agencia Demo Autos configurada como agencia de autos" : `Demo: la configuración falló (${r.status})`);
   await cargarVehiculosDemo(base, { ...cabeceras, cookie });
+  await asignarDemo(base, { ...cabeceras, cookie });
   // Segunda agencia de la demo: otro equipo y otros datos, para ver que una agencia no ve la otra.
   const entradaSur = await fetch(`${base}/api/auth/entrar`, { method: "POST", headers: cabeceras, body: JSON.stringify({ email: "sur@demo.test", clave }) });
   const cookieSur = (entradaSur.headers.get("set-cookie") || "").split(";")[0];
@@ -97,16 +98,31 @@ const FOTOS_DEMO = ["hilux", "amarok", "ranger", "208", "cronos", "cruze", "kang
 const dia = (atras) => new Date(Date.now() - atras * 86_400_000).toISOString().slice(0, 10);
 const post = (base, cabeceras, cuerpo) => fetch(`${base}/api/vehiculos`, { method: "POST", headers: cabeceras, body: JSON.stringify(cuerpo) });
 
+// Casos de demo por posición en VEHICULOS_DEMO (los demás: propio, costo 82 % de la lista).
+//  3 Peugeot 208: recibido en permuta · 4 Fiat Cronos: con inversor (40 %) · 6 Renault Kangoo: en consignación (6 %, costo 0: es del dueño)
+//  5 Cruze: vendido propio con ganancia (cobrado 95 % de la lista) · 9 C3: vendido con PÉRDIDA (costo 90 %, cobrado 84 %).
+const ORIGENES_DEMO = {
+  3: { propiedad: "permuta", costo: 0.78 },
+  4: { propiedad: "inversor", inversorPct: 40 },
+  5: { vendidoA: 0.95, comision: 150000 },
+  6: { propiedad: "consignacion", consignacionPct: 6, costo: 0 },
+  9: { costo: 0.9, vendidoA: 0.84, comision: 100000 },
+};
+
 // Ingreso, costo de compra, gastos de preparación, documentación y, si se vendió, la venta: lo que se ve en la ficha y en las cuentas.
-async function historiaDemo(base, cabeceras, { id, i, km, precio, estado }) {
+async function historiaDemo(base, cabeceras, { id, i, km, precio, estado, conOrigenes }) {
   const ingreso = 25 + i * 8;
-  await post(base, cabeceras, { accion: "editar", id, costo: Math.round(precio * 0.82), ingreso: dia(ingreso) });
+  // Origen económico y venta real: dan casos distintos para mostrar la rentabilidad (la lista NO es lo que se cobró).
+  const origen = (conOrigenes && ORIGENES_DEMO[i]) || {};
+  const costo = Math.round(precio * (origen.costo ?? 0.82));
+  const venta = estado === "vendido" && origen.vendidoA ? { precioVentaReal: Math.round(precio * origen.vendidoA), comisionVendedor: origen.comision ?? 0 } : {};
+  await post(base, cabeceras, { accion: "editar", id, costo, ingreso: dia(ingreso), propiedad: origen.propiedad ?? "propio", ...(origen.inversorPct ? { participacionInversorPct: origen.inversorPct } : {}), ...(origen.consignacionPct ? { comisionConsignacionPct: origen.consignacionPct } : {}), ...venta });
   await post(base, cabeceras, { accion: "evento", id, tipo: "ingreso", titulo: "Ingreso al stock (permuta)", fecha: dia(ingreso), km });
   await post(base, cabeceras, i % 2 === 0
     ? { accion: "evento", id, tipo: "service", titulo: "Service completo y cambio de aceite", fecha: dia(ingreso - 3), km, monto: 185000 + i * 12000 }
     : { accion: "evento", id, tipo: "reparacion", titulo: "Cambio de pastillas y discos de freno", fecha: dia(ingreso - 4), km, monto: 260000 + i * 9000 });
   await post(base, cabeceras, { accion: "evento", id, tipo: "documentacion", titulo: "Informe de dominio y verificación policial al día", fecha: dia(ingreso - 5) });
-  if (estado === "vendido") await post(base, cabeceras, { accion: "evento", id, tipo: "venta", titulo: "Venta concretada", fecha: dia(Math.max(2, ingreso - 20)), monto: precio });
+  if (estado === "vendido") await post(base, cabeceras, { accion: "evento", id, tipo: "venta", titulo: "Venta concretada", fecha: dia(Math.max(2, ingreso - 20)) });
 }
 
 async function cargarVehiculosDemo(base, cabeceras, lista = VEHICULOS_DEMO, prefijo = "DM") {
@@ -119,15 +135,37 @@ async function cargarVehiculosDemo(base, cabeceras, lista = VEHICULOS_DEMO, pref
     const d = await c.json().catch(() => ({}));
     if (!c.ok || !d.id) continue;
     n++;
-    // Foto de demostración (Wikimedia Commons, licencia libre) si está en .pruebas-tmp/fotos-demo/.
-    const archivoFoto = prefijo === "DM" ? `.pruebas-tmp/fotos-demo/${FOTOS_DEMO[i]}.jpg` : "";
+    // Foto de demostración (Wikimedia Commons, licencia libre) si está en public/demo-fotos/.
+    const archivoFoto = prefijo === "DM" ? `public/demo-fotos/${FOTOS_DEMO[i]}.jpg` : "";
     if (archivoFoto && existsSync(archivoFoto)) {
       const dataUrl = `data:image/jpeg;base64,${readFileSync(archivoFoto).toString("base64")}`;
       await fetch(`${base}/api/vehiculos`, { method: "POST", headers: cabeceras, body: JSON.stringify({ accion: "foto", id: d.id, dataUrl }) });
     }
-    await historiaDemo(base, cabeceras, { id: d.id, i, km, precio, estado });
+    await historiaDemo(base, cabeceras, { id: d.id, i, km, precio, estado, conOrigenes: prefijo === "DM" });
     if (estado !== "disponible") await fetch(`${base}/api/vehiculos`, { method: "POST", headers: cabeceras, body: JSON.stringify({ accion: "estado", id: d.id, estado }) });
   }
   console.log(`Demo: ${n} vehículos de demostración cargados`);
 }
 configurarAgenciaDemo().catch((e) => console.log("Demo: configuración omitida:", e.message));
+
+// Quién vende y quién lleva a cada cliente: la rentabilidad por vendedor y «Lo lleva» necesitan al menos dos personas.
+async function asignarDemo(base, h) {
+  try {
+    const eq = (await (await fetch(base + "/api/responsables", { headers: h })).json()).equipo ?? [];
+    const dueno = eq.find((e) => e.rol === "propietario"), vend = eq.find((e) => e.rol === "vendedor");
+    if (!dueno || !vend) return;
+    const vs = (await (await fetch(base + "/api/vehiculos", { headers: h })).json()).vehiculos ?? [];
+    const vendidos = vs.filter((v) => v.estado === "vendido");
+    for (const [i, v] of vendidos.entries()) await post(base, h, { accion: "editar", id: v.id, vendedorId: (i % 2 === 0 ? vend : dueno).usuarioId });
+    const leads = Object.values((await (await fetch(base + "/api/leads", { headers: h })).json()).leads ?? {}).slice(0, 4);
+    for (const [i, l] of leads.entries()) await fetch(base + "/api/responsables", { method: "POST", headers: h, body: JSON.stringify({ leadId: l.id, usuarioId: (i % 2 === 0 ? vend : dueno).usuarioId }) });
+    // Documentación: uno completo, uno con trámites pedidos, uno con observaciones y el resto sin iniciar (ver lib/documentacion.ts).
+    const disp = vs.filter((v) => v.estado !== "vendido");
+    const legales = ["titulo", "cedula", "informe_dominio", "verificacion_policial", "libre_deuda", "vtv", "formulario_08"];
+    const doc = (v, tipo, c) => fetch(base + "/api/documentacion", { method: "POST", headers: h, body: JSON.stringify({ vehiculoId: v.id, tipo, ...c }) });
+    if (disp[0]) for (const t of legales) await doc(disp[0], t, { estado: t === "vtv" ? "no_aplica" : "recibido", responsableId: dueno.usuarioId, ...(t === "informe_dominio" ? { proveedor: "Registro oficial", resultado: "Sin prendas ni embargos", costo: 12000 } : {}) });
+    if (disp[1]) { await doc(disp[1], "informe_dominio", { estado: "solicitado", proveedor: "Gestor", responsableId: vend.usuarioId }); await doc(disp[1], "titulo", { estado: "recibido" }); }
+    if (disp[2]) await doc(disp[2], "informe_dominio", { estado: "observado", resultado: "Figura una prenda: pedir el levantamiento", responsableId: dueno.usuarioId });
+    console.log("Demo: vendedores y responsables cargados");
+  } catch (e) { console.log("Demo: asignación omitida:", e.message); }
+}

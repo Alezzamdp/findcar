@@ -56,6 +56,8 @@ export interface Vehiculo {
   costo: number | null;
   /** Suma de los gastos de reacondicionamiento y otros. Null = oculto o sin cargar (mirá `gastosVisibles` de la respuesta). */
   gastos?: number | null;
+  /** Lo que realmente se cobró al venderlo. Privado como el costo: null si no hay permiso o no se cargó. */
+  precioVentaReal?: number | null;
   moneda: "ARS" | "USD";
   estado: EstadoVehiculo;
   ingreso: number;
@@ -151,3 +153,6 @@ export interface AutoParaAsistente {
 export function autoParaAsistente(v: Vehiculo): AutoParaAsistente {
   return { ref: v.codigo, descripcion: nombreVehiculo(v), anio: v.anio ?? null, km: v.km ?? null, precio: precioVehiculo(v), precioNumero: v.precio, moneda: v.moneda, estado: v.estado };
 }
+
+/** Los registros de la ficha que NO son un gasto: llevar un importe los contaría como gasto (inflaría el costo del auto). */
+export const esTipoSinImporte = (t: TipoEvento): boolean => t === "venta" || t === "ingreso" || t === "titular";

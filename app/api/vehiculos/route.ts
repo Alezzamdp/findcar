@@ -12,7 +12,7 @@ import {
 } from "@/lib/bd";
 import { ErrorPermiso } from "@/lib/agencia-actual";
 import { log } from "@/lib/log";
-import { esEstadoVehiculo, esGravedad, esTipoEvento } from "@/lib/vehiculos";
+import { esEstadoVehiculo, esGravedad, esTipoEvento, esTipoSinImporte } from "@/lib/vehiculos";
 
 // Stock de vehículos y su ficha histórica. Una sola ruta: GET lo lee todo y POST lleva una `accion`.
 
@@ -42,6 +42,8 @@ export async function POST(request: Request) {
     return await procesarAccion(request);
   } catch (e) {
     if (e instanceof ErrorPermiso) return error(e.message, 403);
+    // Datos no válidos que la capa de datos rechaza (origen, porcentajes, vendedor de otra agencia): un 400 claro, no un 500.
+    if (e instanceof Error && /^(Esa persona|Origen no|El porcentaje)/.test(e.message)) return error(e.message);
     throw e;
   }
 }
@@ -90,8 +92,22 @@ async function procesarAccion(request: Request) {
         if (Number.isNaN(t) || t > Date.now() + 86_400_000) return error("La fecha de ingreso tiene que ser un día que ya pasó (AAAA-MM-DD)");
         ingreso = t;
       }
+      const precioReal = c.precioVentaReal === undefined ? undefined : entero(c.precioVentaReal);
+      const comisionV = c.comisionVendedor === undefined ? undefined : entero(c.comisionVendedor);
+      const pctInv = c.participacionInversorPct === undefined ? undefined : entero(c.participacionInversorPct);
+      const pctCons = c.comisionConsignacionPct === undefined ? undefined : entero(c.comisionConsignacionPct);
+      if ([precioReal, comisionV, pctInv, pctCons].some((n) => n !== undefined && Number.isNaN(n))) return error("Los importes y porcentajes tienen que ser números");
+      if ([pctInv, pctCons].some((n) => typeof n === "number" && n > 100)) return error("El porcentaje va de 0 a 100");
+      if (c.propiedad !== undefined && !["propio", "consignacion", "inversor", "permuta"].includes(c.propiedad as string)) return error("Origen no válido");
+      if (c.vendedorId !== undefined && c.vendedorId !== null && typeof c.vendedorId !== "string") return error("Vendedor no válido");
       const ok = await editarVehiculo(id, {
         precio,
+        ...(c.vendedorId !== undefined ? { vendedorId: c.vendedorId as string | null } : {}),
+        ...(precioReal !== undefined ? { precioVentaReal: precioReal } : {}),
+        ...(comisionV !== undefined ? { comisionVendedor: comisionV } : {}),
+        ...(pctInv !== undefined ? { participacionInversorPct: pctInv } : {}),
+        ...(pctCons !== undefined ? { comisionConsignacionPct: pctCons } : {}),
+        ...(c.propiedad !== undefined ? { propiedad: c.propiedad as "propio" } : {}),
         km,
         ...(costo !== undefined ? { costo } : {}),
         ...(ingreso !== undefined ? { ingreso } : {}),
@@ -130,6 +146,10 @@ async function procesarAccion(request: Request) {
       const km = entero(c.km);
       const monto = entero(c.monto);
       if ([km, monto].some((n) => Number.isNaN(n))) return error("Los kilómetros y el monto tienen que ser números");
+      // Lo cobrado por la venta NO es un gasto: se carga como «Precio real de venta» en Rentabilidad. Si no, inflaría el costo del auto.
+      if (esTipoSinImporte(c.tipo) && monto !== undefined && monto !== null) {
+        return error("Ese tipo de registro no lleva importe de gasto. El precio de venta va en Rentabilidad (precio real de venta).");
+      }
       const ok = await agregarEventoVehiculo(id, {
         tipo: c.tipo,
         fecha,
