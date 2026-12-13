@@ -1,0 +1,133 @@
+// Arranca la demostración del modo SaaS con datos de prueba EN MEMORIA (se pierden al parar). No toca datos/ ni Supabase.
+//   node scripts/demo-saas.mjs            next dev en http://127.0.0.1:8300
+//   node scripts/demo-saas.mjs produccion  next start (hace falta `pnpm exec next build` antes)
+// Los usuarios de prueba están en lib/demo-saas.ts; la contraseña se muestra al arrancar.
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+
+// Cuenta propia opcional: .pruebas-tmp/demo-admin.env (ignorado por Git) con DEMO_ADMIN_EMAIL y DEMO_ADMIN_CLAVE.
+const propias = {};
+const archivoAdmin = ".pruebas-tmp/demo-admin.env";
+if (existsSync(archivoAdmin)) {
+  for (const l of readFileSync(archivoAdmin, "utf8").split(/\r?\n/)) {
+    const m = /^(DEMO_ADMIN_[A-Z]+)=(.*)$/.exec(l);
+    if (m) propias[m[1]] = m[2];
+  }
+}
+
+// Contraseña de las cuentas de demostración: DEMO_CLAVE o una al azar por arranque (se muestra en la consola).
+const claveDemo = process.env.DEMO_CLAVE || `demo-${randomBytes(10).toString("hex")}`;
+const puerto = process.env.PUERTO_DEMO || "8300";
+const modo = process.argv[2] === "produccion" ? "start" : "dev";
+const env = {
+  ...process.env,
+  ...propias,
+  BD_LOCAL: "memoria",
+  AUTH_MODO: "saas",
+  AUTH_PROVEEDOR: "local",
+  SAAS_DEMO: "1",
+  AUTH_MOSTRAR_ENLACES: "1",
+  AUTH_COOKIE_INSEGURA: "1",
+  SESION_SECRETO: randomBytes(24).toString("hex"),
+  CTX_SECRETO: randomBytes(24).toString("hex"),
+  DEMO_CLAVE: claveDemo,
+};
+delete env.SUPABASE_DB_URL;
+console.log(`FINDCAR (demostración SaaS) en http://127.0.0.1:${puerto} (datos en memoria). Usuarios: ver docs/product-audit/DEMO.md`);
+console.log(`Contraseña de TODAS las cuentas de la demo (solo vale en esta ejecución): ${claveDemo}`);
+const hijo = spawn(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["exec", "next", modo, "-p", puerto, "-H", "127.0.0.1"], { env, stdio: "inherit", shell: process.platform === "win32" });
+hijo.on("exit", (c) => process.exit(c ?? 0));
+
+// Cuando el servidor responde, la agencia de la demo se configura como agencia de autos (negocios/agencia-autos.json,
+// con su nombre) usando la propia API y la sesión de su propietario de demostración: nada se escribe en la base a mano.
+async function configurarAgenciaDemo() {
+  const base = `http://127.0.0.1:${puerto}`;
+  for (let i = 0; i < 90; i++) {
+    try { if ((await fetch(`${base}/entrar`)).ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  const clave = claveDemo;
+  const cabeceras = { "content-type": "application/json", origin: base };
+  const entrada = await fetch(`${base}/api/auth/entrar`, { method: "POST", headers: cabeceras, body: JSON.stringify({ email: "dueno@demo.test", clave }) });
+  const cookie = (entrada.headers.get("set-cookie") || "").split(";")[0];
+  if (!entrada.ok || !cookie) return console.log("Demo: no se pudo configurar la agencia (login)");
+  const archivo = JSON.parse(readFileSync("negocios/agencia-autos.json", "utf8"));
+  const nuevo = { nombre: "Demo Autos", base: archivo.base, sustituir: true, configuracion: archivo.configuracion, instrucciones: archivo.instrucciones };
+  const r = await fetch(`${base}/api/configuracion/sector`, { method: "POST", headers: { ...cabeceras, cookie }, body: JSON.stringify({ destino: { nuevo }, ejemplos: "sustituir" }) });
+  console.log(r.ok ? "Demo: agencia Demo Autos configurada como agencia de autos" : `Demo: la configuración falló (${r.status})`);
+  await cargarVehiculosDemo(base, { ...cabeceras, cookie });
+  // Segunda agencia de la demo: otro equipo y otros datos, para ver que una agencia no ve la otra.
+  const entradaSur = await fetch(`${base}/api/auth/entrar`, { method: "POST", headers: cabeceras, body: JSON.stringify({ email: "sur@demo.test", clave }) });
+  const cookieSur = (entradaSur.headers.get("set-cookie") || "").split(";")[0];
+  if (entradaSur.ok && cookieSur) {
+    const h = { ...cabeceras, cookie: cookieSur };
+    // El nombre de la agencia se guarda en SU configuración (por la API, igual que desde Ajustes). Sin esto, el panel
+    // mostraría el nombre del perfil global del asistente (agente.md), que hoy es de toda la instalación: ver AUDITORIA-ESTADO.
+    const conf = await (await fetch(`${base}/api/configuracion`, { headers: h })).json().catch(() => null);
+    const perfilId = conf?.activa?.perfil?.id;
+    if (perfilId) await fetch(`${base}/api/configuracion`, { method: "POST", headers: h, body: JSON.stringify({ perfilId, cambios: { negocio: { nombre: "Sur Automotores (demo)" } } }) });
+    await cargarVehiculosDemo(base, h, VEHICULOS_DEMO_SUR, "DS");
+  }
+}
+
+const VEHICULOS_DEMO_SUR = [
+  ["Honda", "HR-V", "EX 1.8", 2020, 48000, "Gris", 27800000, "disponible"],
+  ["Nissan", "Frontier", "LE 4x4", 2019, 91000, "Blanco", 30500000, "disponible"],
+  ["Suzuki", "Vitara", "GLX 1.4T", 2022, 22000, "Rojo", 26900000, "reservado"],
+  ["Jeep", "Renegade", "Sport 1.8", 2018, 83000, "Negro", 19400000, "vendido"],
+];
+
+// Vehículos FICTICIOS (patentes inventadas, sin fotos): marcados como demostración en las notas.
+const VEHICULOS_DEMO = [
+  ["Toyota", "Hilux", "SRV 4x4 2.8 TDI", 2021, 62000, "Blanco", 38500000, "disponible"],
+  ["Volkswagen", "Amarok", "V6 Highline", 2019, 98000, "Gris", 36900000, "disponible"],
+  ["Ford", "Ranger", "XLT 3.2 4x4", 2020, 74000, "Negro", 34200000, "reservado"],
+  ["Peugeot", "208", "Allure 1.6", 2022, 31000, "Rojo", 19800000, "disponible"],
+  ["Fiat", "Cronos", "Drive 1.3", 2023, 18000, "Gris", 17600000, "disponible"],
+  ["Chevrolet", "Cruze", "LTZ 1.4 Turbo", 2018, 87000, "Azul", 18900000, "vendido"],
+  ["Renault", "Kangoo", "Confort 1.6", 2017, 112000, "Blanco", 12400000, "disponible"],
+  ["Volkswagen", "Polo", "Highline 1.6", 2021, 45000, "Plata", 21500000, "reservado"],
+  ["Toyota", "Corolla", "XEi 2.0", 2020, 52000, "Negro", 24800000, "disponible"],
+  ["Citroën", "C3", "Feel 1.2", 2022, 27000, "Blanco", 16300000, "vendido"],
+];
+
+const FOTOS_DEMO = ["hilux", "amarok", "ranger", "208", "cronos", "cruze", "kangoo", "polo", "corolla", "c3"];
+
+const dia = (atras) => new Date(Date.now() - atras * 86_400_000).toISOString().slice(0, 10);
+const post = (base, cabeceras, cuerpo) => fetch(`${base}/api/vehiculos`, { method: "POST", headers: cabeceras, body: JSON.stringify(cuerpo) });
+
+// Ingreso, costo de compra, gastos de preparación, documentación y, si se vendió, la venta: lo que se ve en la ficha y en las cuentas.
+async function historiaDemo(base, cabeceras, { id, i, km, precio, estado }) {
+  const ingreso = 25 + i * 8;
+  await post(base, cabeceras, { accion: "editar", id, costo: Math.round(precio * 0.82), ingreso: dia(ingreso) });
+  await post(base, cabeceras, { accion: "evento", id, tipo: "ingreso", titulo: "Ingreso al stock (permuta)", fecha: dia(ingreso), km });
+  await post(base, cabeceras, i % 2 === 0
+    ? { accion: "evento", id, tipo: "service", titulo: "Service completo y cambio de aceite", fecha: dia(ingreso - 3), km, monto: 185000 + i * 12000 }
+    : { accion: "evento", id, tipo: "reparacion", titulo: "Cambio de pastillas y discos de freno", fecha: dia(ingreso - 4), km, monto: 260000 + i * 9000 });
+  await post(base, cabeceras, { accion: "evento", id, tipo: "documentacion", titulo: "Informe de dominio y verificación policial al día", fecha: dia(ingreso - 5) });
+  if (estado === "vendido") await post(base, cabeceras, { accion: "evento", id, tipo: "venta", titulo: "Venta concretada", fecha: dia(Math.max(2, ingreso - 20)), monto: precio });
+}
+
+async function cargarVehiculosDemo(base, cabeceras, lista = VEHICULOS_DEMO, prefijo = "DM") {
+  let n = 0;
+  for (const [i, [marca, modelo, version, anio, km, color, precio, estado]] of lista.entries()) {
+    const c = await fetch(`${base}/api/vehiculos`, { method: "POST", headers: cabeceras, body: JSON.stringify({
+      accion: "crear", marca, modelo, version, anio, km, color, precio, moneda: "ARS", patente: `${prefijo}${String(i + 1).padStart(3, "0")}AA`,
+      notas: "VEHÍCULO DE DEMOSTRACIÓN (datos ficticios)",
+    }) });
+    const d = await c.json().catch(() => ({}));
+    if (!c.ok || !d.id) continue;
+    n++;
+    // Foto de demostración (Wikimedia Commons, licencia libre) si está en .pruebas-tmp/fotos-demo/.
+    const archivoFoto = prefijo === "DM" ? `.pruebas-tmp/fotos-demo/${FOTOS_DEMO[i]}.jpg` : "";
+    if (archivoFoto && existsSync(archivoFoto)) {
+      const dataUrl = `data:image/jpeg;base64,${readFileSync(archivoFoto).toString("base64")}`;
+      await fetch(`${base}/api/vehiculos`, { method: "POST", headers: cabeceras, body: JSON.stringify({ accion: "foto", id: d.id, dataUrl }) });
+    }
+    await historiaDemo(base, cabeceras, { id: d.id, i, km, precio, estado });
+    if (estado !== "disponible") await fetch(`${base}/api/vehiculos`, { method: "POST", headers: cabeceras, body: JSON.stringify({ accion: "estado", id: d.id, estado }) });
+  }
+  console.log(`Demo: ${n} vehículos de demostración cargados`);
+}
+configurarAgenciaDemo().catch((e) => console.log("Demo: configuración omitida:", e.message));
